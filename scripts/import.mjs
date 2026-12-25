@@ -96,7 +96,7 @@ export async function importBundle(bundle, { onProgress = () => {} } = {}) {
   const { manifest } = bundle, warnings = [...bundle.warnings];
   const ready = prepareImport(bundle.documents, {
     has: (type, id) => !!game.collections.get(type)?.has(id), user: game.user.id, newId: () => foundry.utils.randomID(),
-    sameSystem: manifest.system.id === game.system.id, isActive: id => !!game.modules.get(id)?.active
+    sameSystem: manifest.system.id === game.system.id, isActive: id => !!game.modules.get(id)?.active, extensions: extensions()
   });
   const placeOf = await uploadFiles(bundle, onProgress);
   const { scenes, linked } = mapPaths({ scenes: ready.scenes, linked: ready.linked }, placeOf, extensions());

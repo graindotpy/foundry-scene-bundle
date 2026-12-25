@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { countScripts, linksOf, lost, modulesIn, prepareImport, readManifest, tidyForExport } from "../scripts/bundle.mjs";
 
 const id = letter => letter.repeat(16);
-const world = { has: () => false, user: id("u"), newId: () => id("n"), sameSystem: true, isActive: () => true };
+const world = { has: () => false, user: id("u"), newId: () => id("n"), sameSystem: true, isActive: () => true, extensions: ["webp"] };
 
 test("everything that a scene points at is found", () => {
   const links = linksOf({
@@ -82,4 +82,14 @@ test("every text that the code asks for exists, and every text is used", () => {
   const keys = [...asked].map(key => (inImport.has(key) && !have.has(key)) ? `Import.${key}` : key);
   assert.deepEqual(keys.filter(key => !have.has(key)), []);
   assert.deepEqual([...have].filter(key => !keys.includes(key) && !key.startsWith("Kinds.")), []);
+});
+
+test("a copy keeps the paths of its files, also when they have the scene's id in them", () => {
+  const thumb = `files/1-scenes/${id("s")}-thumb.webp`, page = `files/2-it's/a ${id("s")}.png`.replace(" ", "%20");
+  const { scenes: [scene], linked } = prepareImport({
+    scenes: [{ _id: id("s"), name: "Hall", thumb, flags: { x: { [id("s")]: { picture: page }, web: `https://example.com/${id("s")}.webp` } } }],
+    linked: { JournalEntry: [{ _id: id("j"), text: `<img src="${page}">@UUID[Scene.${id("s")}]{Hall}` }] }
+  }, { ...world, has: type => type === "Scene", extensions: ["webp", "png"] });
+  assert.deepEqual([scene._id, scene.thumb, scene.flags.x], [id("n"), thumb, { [id("n")]: { picture: page }, web: `https://example.com/${id("s")}.webp` }]);
+  assert.equal(linked.JournalEntry[0].text, `<img src="${page}">@UUID[Scene.${id("n")}]{Hall}`);
 });
