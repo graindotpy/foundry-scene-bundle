@@ -83,7 +83,7 @@ function tone() {
 }
 
 /** The files of the test scene. One has a name with everything in it that needs care in an address. */
-const MAP = "Light's Hammer é #1.png";
+const MAP = "Light's Hammer é #1.png", HALL = "k".repeat(16);
 function writeFiles() {
   rmSync(DATA, { recursive: true, force: true });
   mkdirSync(join(DATA, "maps"), { recursive: true });
@@ -94,6 +94,8 @@ function writeFiles() {
   // The same name in another folder, but another picture.
   put("more maps/upstairs.png", paint(20, 15, "cyan", [], 50));
   put("maps/crate.png", paint(2, 2, "orange"));
+  // Some modules name a picture after the scene that it is for.
+  put(`maps/${HALL}.png`, paint(2, 2, "purple"));
   put("maps/door.png", paint(2, 1, "red"));
   put("maps/page.png", paint(1, 1, "green"));
   put("maps/pin.png", paint(1, 1, "yellow"));
@@ -128,18 +130,19 @@ function tools() {
       const goblin = await Actor.create({ name: "GSSB Goblin", type, prototypeToken: { randomImg: true, texture: { src: "gssb-test/maps/goblin-*.png" } } });
       const hero = await Actor.create({ name: "GSSB Hero", type, img: src("maps", "hero.png"), ownership: { [player.id]: 3 } });
       const map = src("maps", MAP), up = src("maps", "upstairs.png");
-      const make = (name, more) => Scene.create({ name, folder: folder.id, width: 1000, height: 750, padding: 0, tokenVision: false, ownership: { default: 2 }, navigation: true,
-        grid: { size: 50, distance: 5, units: "ft", alpha: 0.2 }, environment: { globalLight: { enabled: true } }, ...more });
+      const make = (name, more) => Scene.create({ ...more, name, folder: folder.id, width: 1000, height: 750, padding: 0, tokenVision: false, ownership: { default: 2 }, navigation: true,
+        grid: { size: 50, distance: 5, units: "ft", alpha: 0.2 }, environment: { globalLight: { enabled: true } } }, { keepId: true });
       const rect = (x, y, width, height) => [{ type: "rectangle", x, y, width, height, rotation: 0 }];
       const upstairs = await make("GSSB Upstairs", {
         ...(levels ? { levels: [{ _id: "defaultLevel0000", name: "Map", background: { src: src("more maps", "upstairs.png") } }] } : { background: { src: src("more maps", "upstairs.png") } }),
         regions: [{ _id: D6("r"), name: "Landing", shapes: rect(50, 50, 100, 100) }]
       });
       const hall = await make("GSSB Hall", {
+        _id: D6("k"),
         ...(levels ? { levels: [{ _id: "defaultLevel0000", name: "Ground", background: { src: map }, elevation: { bottom: 0, top: 10 } }, { _id: D6("l"), name: "Roof", background: { src: up }, elevation: { bottom: 10, top: 20 } }] }
           : { background: { src: map }, foreground: up }),
         journal: journal.id, playlist: playlist.id, playlistSound: playlist.sounds.contents[0].id, weather: "rain",
-        flags: { fxmaster: { effects: { core_fog: { type: "fog", options: { density: 0.5 } } } }, "some-module": { picture: src("maps", "crate.png"), web: "https://example.com/a/b.webp" } },
+        flags: { fxmaster: { effects: { core_fog: { type: "fog", options: { density: 0.5 } } } }, "some-module": { picture: src("maps", "crate.png"), web: "https://example.com/a/b.webp", named: src("maps", `${D6("k")}.png`) } },
         tiles: [
           { _id: D6("t"), texture: { src: src("maps", "crate.png") }, x: 500, y: 100, width: 100, height: 100, rotation: 30 },
           { _id: D6("u"), texture: { src: "icons/svg/chest.svg" }, x: 700, y: 100, width: 100, height: 100 },
@@ -373,10 +376,12 @@ try {
     const copy = await page.evaluate(async ([MOD, ids]) => {
       const was = JSON.stringify(game.scenes.get(ids.hall).toObject()), { scenes, made, reused } = await game.modules.get(MOD).api.importBundle(window.bundle);
       const system = scenes[0].regions.contents[0].behaviors.getName("Up").toObject().system;
-      return { same: was === JSON.stringify(game.scenes.get(ids.hall).toObject()), ids: scenes.map(s => s.id), made, reused, to: (system.destinations ?? [system.destination])[0], counts: gssb.counts() };
+      const all = scenes.map(s => s.toObject()), files = await gssb.files(all);
+      return { lost: [...files.filter(f => !f.ok).map(f => f.path), ...JSON.stringify(all).match(/"files\/[^"]*/g) ?? []], named: scenes[0].flags["some-module"].named, same: was === JSON.stringify(game.scenes.get(ids.hall).toObject()), ids: scenes.map(s => s.id), made, reused, to: (system.destinations ?? [system.destination])[0], counts: gssb.counts() };
     }, [MOD, ids]);
     check("a scene that is there already stays as it is, next to a copy", copy.same && (copy.counts.scenes === 4) && !copy.ids.includes(ids.hall), JSON.stringify(copy.counts));
     check("the stairs in the copy lead to the other copy", copy.to.includes(copy.ids[1]), copy.to);
+    check("the copy has all its pictures, also one with the scene's id in its name", !copy.lost.length && copy.named.endsWith(`${HALL}.png`), copy.lost.join() || copy.named);
     check("journals, actors and the rest aren't doubled", (copy.made === 0) && (copy.reused === 4), `${copy.made} made, ${copy.reused} used again`);
     check("neither are the files", count(BUNDLES) === files, `${files} before, ${count(BUNDLES)} after`);
   });

@@ -2,6 +2,8 @@
  * What goes into a bundle and what has to change before it can go into another world. Nothing here needs Foundry.
  */
 
+import { mapPaths } from "./paths.mjs";
+
 export const MOD = "grainserver-scene-bundle";
 export const FORMAT = 1;
 
@@ -89,6 +91,23 @@ export function tidyForExport(document) {
 }
 
 /**
+ * Give scenes new ids, and change everything that points at them along.
+ * @param {object} documents
+ * @param {Map<string, string>} ids    The new ids by the old ones
+ * @param {string[]} extensions        Of media files. Their paths stay as they are: a scene's thumbnail has the scene's id in its name.
+ */
+function changeIds(documents, ids, extensions) {
+  const text = JSON.stringify(documents);
+  if ( !ids.size ) return JSON.parse(text);
+  const old = [...ids.keys()], paths = new Set();
+  mapPaths(documents, path => { if ( old.some(id => path.includes(id)) ) paths.add(path); }, extensions);
+  // Whichever comes first at a spot is taken, so a path is passed over whole, with the ids in it.
+  const escape = part => JSON.stringify(part).slice(1, -1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = [...[...paths].sort((a, b) => b.length - a.length), ...old].map(escape);
+  return JSON.parse(text.replace(new RegExp(parts.join("|"), "g"), part => ids.get(part) ?? part));
+}
+
+/**
  * Get a bundle's documents ready for this world.
  * @param {{scenes: object[], linked: Record<string, object[]>}} documents
  * @param {object} world
@@ -97,14 +116,13 @@ export function tidyForExport(document) {
  * @param {() => string} world.newId
  * @param {boolean} world.sameSystem                           Does this world have the bundle's game system?
  * @param {(id: string) => boolean} world.isActive             Is this module turned on?
+ * @param {string[]} world.extensions                          Of media files, without their dots
  * @returns {{scenes: object[], linked: Record<string, object[]>, reused: number, copies: string[], leftOut: string[]}}
  */
-export function prepareImport({ scenes, linked }, { has, user, newId, sameSystem, isActive }) {
+export function prepareImport({ scenes, linked }, { has, user, newId, sameSystem, isActive, extensions }) {
   // A scene that is here already gets a copy with an id of its own. Whatever pointed at the scene then points at the copy.
   const copies = scenes.filter(({ _id }) => has("Scene", _id));
-  let text = JSON.stringify({ scenes, linked });
-  for ( const { _id } of copies ) text = text.replaceAll(_id, newId());
-  const ready = JSON.parse(text), leftOut = [];
+  const ready = changeIds({ scenes, linked }, new Map(copies.map(({ _id }) => [_id, newId()])), extensions), leftOut = [];
 
   // Actors and items only work in the game system that they were made for.
   if ( !sameSystem ) {
